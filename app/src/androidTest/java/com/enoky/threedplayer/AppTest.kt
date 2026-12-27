@@ -44,6 +44,24 @@ class AppTest {
             playback.adjust(playback.settings.copy(swap = true))
         }
         ui.waitUntil(5000) { playback.position in 1800..2200 }
+        ui.onNodeWithText("3D").performClick()
+        ui.onNodeWithText("Format").assertIsSelected()
+        ui.onNodeWithText("Input").performClick()
+        ui.onNodeWithText("Half SBS").performClick()
+        ui.runOnIdle { assertEquals(StereoLayout.HSBS, playback.effective.layout) }
+        ui.onNodeWithText("Depth").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("Vertical alignment (%)").assertIsDisplayed()
+        ui.onNodeWithText("Color").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("Saturation").assertIsDisplayed()
+        ui.onNodeWithText("Glasses").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Check lenses").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Done").performClick()
+        ui.onNodeWithContentDescription("Playback and subtitles").performClick()
+        ui.onNodeWithText("Video").assertIsSelected()
+        ui.onNodeWithText("Audio / CC").performClick()
+        ui.onNodeWithText("Open subtitle file").assertIsDisplayed()
+        ui.onNodeWithText("Tools").performClick()
+        ui.onNodeWithContentDescription("Screen brightness").assertIsDisplayed()
         ui.runOnIdle { playback.close() }
     }
 

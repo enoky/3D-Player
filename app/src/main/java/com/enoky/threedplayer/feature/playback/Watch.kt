@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import kotlin.math.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -31,7 +34,7 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
     val activity = requireNotNull(androidx.activity.compose.LocalActivity.current)
     val audio = remember { activity.getSystemService(AudioManager::class.java) }
     val window = activity.window
-    var panel by remember { mutableStateOf("") }
+    var panel by remember { mutableStateOf<ControlPage?>(null) }
     var controls by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -66,7 +69,7 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
         }
     }
     LaunchedEffect(controls, p.playing, panel, drag != null, locked) {
-        if (p.playing && panel.isEmpty() && drag == null && !locked) {
+        if (p.playing && panel == null && drag == null && !locked) {
             delay(3500)
             controls = false
         }
@@ -74,12 +77,12 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
     BackHandler {
         when {
             locked -> locked = false
-            panel.isNotEmpty() -> panel = ""
+            panel != null -> panel = null
             else -> p.close()
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).clipToBounds()) {
-        val wide = maxWidth >= 840.dp
+        val wide = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxWidth > maxHeight)
         val compact = maxHeight < 400.dp
         AndroidView(
             factory = { context ->
@@ -171,7 +174,7 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
                         }
                     }
             )
-        if (controls && panel.isEmpty() && !locked) {
+        if (controls && panel == null && !locked) {
             Box(
                 Modifier.matchParentSize()
                     .background(
@@ -195,8 +198,8 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = { panel = "3D settings" }) { Text("3D") }
-                    IconButton(onClick = { panel = "Playback" }) {
+                    TextButton(onClick = { panel = ControlPage.FORMAT }) { Text("3D") }
+                    IconButton(onClick = { panel = ControlPage.VIDEO }) {
                         Icon(Icons.Default.MoreVert, "Playback and subtitles")
                     }
                 }
@@ -251,7 +254,7 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
                     if (!compact)
                         Row(Modifier.horizontalScroll(rememberScrollState())) {
                             val s = p.effective
-                            TextButton(onClick = { panel = "3D settings" }) {
+                            TextButton(onClick = { panel = ControlPage.FORMAT }) {
                                 Text(
                                     if (p.hdr) "HDR · Original"
                                     else
@@ -268,7 +271,9 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
                                 ) {
                                     Text(if (s.swap) "✓ Swapped" else "Swap eyes")
                                 }
-                            TextButton(onClick = { panel = "Playback" }) { Text("Audio / CC") }
+                            TextButton(onClick = { panel = ControlPage.AUDIO }) {
+                                Text("Audio / CC")
+                            }
                             TextButton(onClick = enterPip) { Text("PiP") }
                         }
                 }
@@ -286,35 +291,77 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
                 drag?.let(::timestamp) ?: notice,
                 Modifier.align(Alignment.Center).background(Ink, CircleShape).padding(14.dp),
             )
-        if (panel.isNotEmpty()) {
-            Box(Modifier.matchParentSize().clickable { panel = "" })
+        panel?.let { page ->
+            Box(Modifier.matchParentSize().clickable { panel = null })
             val bounds =
-                if (wide) Modifier.width(380.dp).fillMaxHeight().align(Alignment.CenterEnd)
+                if (wide)
+                    Modifier.width(minOf(400.dp, maxWidth * .55f))
+                        .fillMaxHeight()
+                        .align(Alignment.CenterEnd)
                 else
                     Modifier.fillMaxWidth()
-                        .fillMaxHeight(if (compact) .8f else .62f)
+                        .heightIn(max = maxHeight * .9f)
                         .align(Alignment.BottomCenter)
             Surface(bounds, shape = RoundedCornerShape(20.dp), color = Panel.copy(.98f)) {
-                Column(Modifier.safeDrawingPadding().padding(horizontal = 20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.safeDrawingPadding()) {
+                    Row(
+                        Modifier.padding(start = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            panel,
+                            if (page.stereo) "3D settings" else "Playback",
                             Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                         )
-                        IconButton(onClick = { panel = "" }) { Icon(Icons.Default.Close, "Done") }
+                        if (page.stereo && !p.direct && !p.hdr)
+                            TextButton(
+                                onClick = {
+                                    p.adjust(StereoSettings())
+                                    panel = ControlPage.FORMAT
+                                }
+                            ) {
+                                Text("Reset 3D")
+                            }
+                        IconButton(onClick = { panel = null }) { Icon(Icons.Default.Close, "Done") }
                     }
-                    key(panel) {
-                        Column(
-                            Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (panel == "3D settings") StereoControls(p)
+                    Row(Modifier.fillMaxWidth().selectableGroup()) {
+                        ControlPage.entries
+                            .filter { it.stereo == page.stereo }
+                            .forEach { option ->
+                                val active = option == page
+                                Box(
+                                    Modifier.weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .background(
+                                            if (active) Aqua.copy(.1f) else Color.Transparent
+                                        )
+                                        .selectable(active, role = Role.Tab) { panel = option },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        option.label,
+                                        Modifier.padding(vertical = 6.dp),
+                                        color = if (active) Aqua else Muted,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    if (active)
+                                        HorizontalDivider(
+                                            Modifier.align(Alignment.BottomCenter),
+                                            2.dp,
+                                            Aqua,
+                                        )
+                                }
+                            }
+                    }
+                    key(page) {
+                        PanelBody(Modifier.weight(1f, fill = false)) {
+                            if (page.stereo) StereoControls(p, page) { panel = ControlPage.FORMAT }
                             else {
                                 PlaybackOptions(
+                                    page,
                                     p,
                                     {
-                                        panel = ""
+                                        panel = null
                                         subtitle()
                                     },
                                     fit,
@@ -322,21 +369,79 @@ fun Watch(p: PlaybackController, pip: Boolean, subtitle: () -> Unit, enterPip: (
                                     zoom,
                                     { zoom = it },
                                     {
-                                        panel = ""
+                                        panel = null
                                         enterPip()
                                     },
                                     {
-                                        panel = ""
+                                        panel = null
                                         locked = true
                                     },
                                 )
-                                Text("Screen brightness")
-                                Slider(if (brightness < 0) .5f else brightness, ::setBrightness)
-                                Text("Volume")
-                                Slider(volume, ::setVolume, valueRange = 0f..maxVolume.toFloat())
+                                if (page == ControlPage.TOOLS) {
+                                    Text("Screen brightness")
+                                    Slider(
+                                        if (brightness < 0) .5f else brightness,
+                                        ::setBrightness,
+                                        Modifier.semantics {
+                                            contentDescription = "Screen brightness"
+                                        },
+                                    )
+                                }
+                                if (page == ControlPage.AUDIO) {
+                                    Text("Volume")
+                                    Slider(
+                                        volume,
+                                        ::setVolume,
+                                        Modifier.semantics { contentDescription = "Volume" },
+                                        valueRange = 0f..maxVolume.toFloat(),
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+// Retain explicit paging for short windows and large accessibility fonts.
+@Composable
+private fun PanelBody(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    Column(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.weight(1f, fill = false)
+                .verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            content = content,
+        )
+        if (scroll.canScrollForward || scroll.canScrollBackward) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(
+                    enabled = scroll.canScrollBackward,
+                    onClick = {
+                        scope.launch {
+                            scroll.animateScrollTo(
+                                (scroll.value - scroll.viewportSize).coerceAtLeast(0)
+                            )
+                        }
+                    },
+                ) {
+                    Text("Previous")
+                }
+                TextButton(
+                    enabled = scroll.canScrollForward,
+                    onClick = {
+                        scope.launch {
+                            scroll.animateScrollTo(
+                                (scroll.value + scroll.viewportSize).coerceAtMost(scroll.maxValue)
+                            )
+                        }
+                    },
+                ) {
+                    Text("More")
                 }
             }
         }

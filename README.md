@@ -7,7 +7,8 @@ An offline Android video player for phones and tablets running Android 8.0 or la
 1. Choose **Open video**, use Android's **Open with** menu, or select **Add folder / USB**. Android's file picker must expose the USB drive. **Scan device** optionally requests permission to index videos from MediaStore.
 2. Tap **3D**. Choose the input layout if Auto did not recognize it. With full SBS or full top/bottom each eye has its own full-size image. With half layouts each eye is compressed along the split axis. If circles look stretched, try the other variant.
 3. Select your glasses. Use the L/R test under Settings to check lens colors. If depth appears inverted, try **Swap eyes**. Start with zero convergence and alignment, and stop viewing if it becomes uncomfortable.
-4. Use the overflow menu to choose tracks, load SRT, WebVTT or SSA/ASS subtitles, change speed, resize the picture, lock controls or enter picture-in-picture. Subtitle styling depends on Media3.
+4. Under **3D**, use **Format** for input, view and eye swap, **Glasses** for conversion and lens checks, **Depth** for alignment, and **Color** for image adjustments. Tap the current value to see all choices.
+5. Open the overflow menu for **Video** (speed, fit and zoom), **Audio / CC** (tracks, subtitle files and volume) or **Tools** (brightness, control lock and picture-in-picture). External SRT, WebVTT and SSA/ASS styling depends on Media3. On short screens, **More** and **Previous** move through the current tab.
 
 Tap to show or hide controls, double-tap either side to skip ten seconds, drag sideways to seek, pinch to zoom or drag vertically for screen brightness (left) and volume (right). Space toggles playback. J and L seek ten seconds. Back unlocks controls, closes a panel or returns to the library.
 
